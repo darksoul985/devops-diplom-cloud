@@ -24,7 +24,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: nginx-test-app
-          image: cr.yandex/crppor3d3fr98t1bd0nm/netology-nginx:latest
+          image: darksoul1985/netology-nginx # пример использования Yandex Registry cr.yandex/crppor3d3fr98t1bd0nm/netology-nginx:latest
           imagePullPolicy: Always
           securityContext:
             allowPrivilegeEscalation: False
