@@ -124,6 +124,9 @@ Host: 8.8.8.8
 ```
 
 # 6. Деплой `GitLab runner`
+
+Настраивается `Gitlab runner`, передаются секреты и запускается `runner`
+
 ```shell
 terraform apply -target=module.gitlab_runner
 ```
