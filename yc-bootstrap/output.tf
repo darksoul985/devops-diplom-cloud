@@ -18,3 +18,8 @@ output "service_account_id" {
   value       = yandex_iam_service_account.terraform-sa.id
   description = "Service account ID"
 }
+
+output "registry_id" {
+  value       = yandex_container_registry.diplom.id
+  description = "Container Registry ID"
+}

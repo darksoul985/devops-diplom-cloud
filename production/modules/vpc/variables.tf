@@ -12,6 +12,15 @@ variable "vpc_subnets" {
   description = "The set is intended for creating subnets."
 }
 
+variable "bastion_subnet" {
+  type = object({
+    name = string,
+    zone = string,
+    cidr = string
+  })
+  description = "Subnet for bastion host (without NAT route table)"
+}
+
 variable "environment" {
   type        = string
   description = "The prodation enviromant name"

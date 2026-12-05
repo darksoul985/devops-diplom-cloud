@@ -53,6 +53,16 @@ output "worker_private_ips" {
   value       = try(module.compute.worker_private_ips, [])
 }
 
+output "web_app_lb_ip" {
+  description = "External IP of web application load balancer"
+  value = try(module.balancer.web_app_balancer_ip, "Load balancer not deployed yet")
+}
+
+output "grafana_lb_ip" {
+  description = "External IP of Grafana load balancer"
+  value = try(module.balancer.grafana_balancer_ip, "Load balancer not deployed yet")
+}
+
 output "ssh_to_master_via_bastion" {
   description = "SSH to master via bastion"
   value = try(
@@ -71,5 +81,16 @@ output "ssh_to_worker_via_bastion" {
 
 output "grafana_url" {
   description = "Monitoring Grafana URL"
-  value = try(module.monitoring.grafana_url, "")
+  value       = try(module.monitoring.grafana_url, "")
+}
+
+
+output "gitlab_url" {
+  description = "Gitlab public URL"
+  value = try(module.gitlab.gitlab_url, "Gitlab not deployed yet")
+}
+
+output "gitlab_public_ip" {
+  description = "Gitlab public IP address VM"
+  value = try(module.gitlab.gitlab_public_ip, "Gitlab not deployed yet")
 }

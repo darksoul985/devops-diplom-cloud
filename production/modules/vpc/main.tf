@@ -52,3 +52,15 @@ resource "yandex_vpc_subnet" "privat_subnet" {
     managed_by  = var.managedby
   }
 }
+
+resource "yandex_vpc_subnet" "bastion_subnet" {
+  name = "${var.vpc_name}-${var.bastion_subnet.name}"
+  zone = var.bastion_subnet.zone
+  network_id = yandex_vpc_network.main_network.id
+  v4_cidr_blocks = [var.bastion_subnet.cidr]
+
+  labels = {
+    environment = var.environment
+    managed_by = var.managedby
+  }
+}

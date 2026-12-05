@@ -60,6 +60,20 @@ variable "vpc_subnets" {
   ]
 }
 
+variable "bastion_subnet" {
+  type = object({
+    name = string,
+    zone = string,
+    cidr = string
+  })
+  description = "Subnet for bastion host (without NAT route table)"
+  default = {
+    name = "subnet-a-bastion",
+    zone = "ru-central1-a",
+    cidr = "10.0.4.0/24"
+  }
+}
+
 variable "environment" {
   type    = string
   default = "production"
@@ -104,17 +118,27 @@ variable "vm_specifications" {
       host_name     = "master"
       cores         = 2,
       memory        = 2,
-      core_fraction = 100,
-      hdd_size      = 20,
+      core_fraction = 50,
+      hdd_size      = 10,
       hdd_type      = "network-hdd",
-      preemptible   = false
+      preemptible   = true
     },
     worker = {
       platform      = "standard-v3",
       host_name     = "worker"
       cores         = 2,
       memory        = 2,
-      core_fraction = 100,
+      core_fraction = 20,
+      hdd_size      = 10,
+      hdd_type      = "network-hdd",
+      preemptible   = true
+    },
+    gitlab = {
+      platform      = "standard-v3",
+      host_name     = "yc-gitlab"
+      cores         = 4,
+      memory        = 8,
+      core_fraction = 50,
       hdd_size      = 20,
       hdd_type      = "network-hdd",
       preemptible   = false
@@ -150,13 +174,19 @@ variable "worker_count_by_zone" {
 }
 
 variable "grafana_admin_password" {
-  type = string
+  type        = string
   description = "Passworde for the Grafana admin user"
-  sensitive = true
+  sensitive   = true
 }
 
 variable "grafana_node_port" {
   description = "NotePort for Grafana service"
-  type = number
-  default = 32050
+  type        = number
+  default     = 32050
+}
+
+variable "runner_token" {
+  type = string
+  description = "Gitlab Runner registration token"
+  sensitive = true
 }

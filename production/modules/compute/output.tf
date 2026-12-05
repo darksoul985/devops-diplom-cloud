@@ -30,5 +30,5 @@ output "master_subnet_ids" {
 
 output "worker_subnet_ids" {
   description = "Subnet IDs of worker nodes"
-  value       = { for k, vm in yandex_compute_instance.worker : k => vm.network_interface.0.subnet_id }
+  value       = [ for k, vm in yandex_compute_instance.worker : vm.network_interface.0.subnet_id ]
 }

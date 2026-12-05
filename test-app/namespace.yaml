@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: test-app
+  labels:
+    name: test-app
+    purpose: application
+    managed-by: terraform

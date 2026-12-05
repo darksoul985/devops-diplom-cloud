@@ -49,7 +49,7 @@ $ terraform apply -target=local_file.host_yaml -auto-approve
 ### Взаимодействие с инфраструктурой через `bastion` выводиться в `output`
 ![output_infrastructure.png][output_infrastructure.png]
 
-# Деплой k8s кластера
+# 3. Деплой k8s кластера
 - `inventory.yaml` для `kubespray` сохраняется по пути `./ansible/inventory.yaml` от корня проекта в процессе создания инфраструктуры
 - создаем конфигурацию с переменными
 - kubespray разворачивает k8s кластер в `compute cloud`
@@ -64,8 +64,66 @@ $ terraform apply -target=local_file.host_yaml -auto-approve
 ![start_ansible][start_ansible.png]![installed_k8s][installed_k8s.png]
 
 После создания кластера копируем настройки `kubectl` для управления с локальной машины:
-![copy_kubeconfig][copy_kubeconfig.png]
-![[k8-nodes.png]]
+![copy_kubeconfig][copy_kubeconfig.png]Для корректной работы kubectl с локальной машины перенаправляем на локальный поре
+```
+sed -i 's|https:<k8s_master_secret_ip>//:6443|https://127.0.0.1:6443|' ~/.kube/netologi_diplom/admin.conf
+
+# запускаем ssh туннель через бастион
+ssh -L 6443:<k8s_master_secret_ip>:6443 -N -J ubuntu@<bastion_public_ip> ubuntu@<k8s_master_secret_ip>
+
+# задаем переменную для kubectl
+export KUBECONFIG="${HOME}/.kube/netologi_diplom/admin.conf"
+```
+
+![[kubectl_all_ns.png]]
 
 
+С подключенным туннелем разворачиваем систему мониторинга через `terraform`:
+```
+terraform apply -target=module.monitoring
+```
 
+Аналогично `kubectl` пробрасываем порт через ssh для просмотра мониторинга на локальный порт:
+![[grafana.png]]
+
+Запуск тестового приложения:
+```
+ kubectl apply -f test-app
+```
+
+
+![kubectl_all_nodes][kubectl_all_nodes.png]
+![test-app][test-app.png]
+![kubectl_test_pods][kubectl_test_pods.png]
+
+# 4. Разворачивание балансировщика нагрузки
+Разворачивание балансировщика для приложения и мониторинга:
+
+```shell
+terraform apply -target=module.balancer
+```
+
+# 5. Разворачивание GitLab для CICD
+Последовательно разворачивает GitLab из образа, пробрасываем базовые настройки, загружаем свое приложение в созданный репозиторий:
+```shell
+terraform apply -target=module.gitlab
+```
+
+Подключаемся к ВМ для чтения пароля автосозданного пароля и меняем его:
+```shell
+sudo cat /etc/gitlab/initial_root_password
+```
+
+# # Настройка ssh конфига
+```
+Host: 8.8.8.8
+	HostName: 8.8.8.8
+	User: git-user
+	IndentityFile path
+	IdentitiesOnly=yes
+```
+
+# 6. Деплой `GitLab runner`
+```shell
+terraform apply -target=module.gitlab_runner
+```

@@ -1,2 +1,4 @@
 cloud_id  = "b***"
 folder_id = "b***"
+grafana_admin_password = "paS$woRd"
+runner_token = "glrt-ToK3n"
