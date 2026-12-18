@@ -29,7 +29,7 @@ chmod 600 ~/.aws/credentials
 
 ### State production сохраняется в бакет
 
-![bucket_create.png](bucket_create.png)
+![bucket_create.png](screenshots/bucket_create.png)
 
 # 2. Деплой основной инфраструктуры
 
@@ -44,11 +44,11 @@ $ terraform apply -target=modile.compute -auto-approve
 $ terraform apply -target=local_file.host_yaml -auto-approve
 ```
 
-![compute_cloud.png](compute_cloud.png)
+![compute_cloud.png](screenshots/compute_cloud.png)
 
 ### Взаимодействие с инфраструктурой через `bastion` выводиться в `output`
 
-![output_infrastructure.png][output_infrastructure.png]
+![output_infrastructure.png](screenshots/output_infrastructure.png)
 
 # 3. Деплой k8s кластера
 
@@ -59,15 +59,23 @@ $ terraform apply -target=local_file.host_yaml -auto-approve
 - замена ipv4 с внутреннего не внешний в `kubreconfig`
 - добавление мониторинга
 - разворачивание своего приложения
-  ![cd_ansible][cd_ansible.png]
+  ![cd_ansible](screenshots/cd_ansible.png)
 
 ### kubespray settings
 
-![inventory/all.yaml][all_inventory.png]![k8-cluster][k8-cluster.png]
-![start_ansible][start_ansible.png]![installed_k8s][installed_k8s.png]
+![inventory/all.yaml](screenshots/all_inventory.png)
+
+![k8-cluster](screenshots/k8-cluster.png)
+
+![start_ansible](screenshots/start_ansible.png)
+
+![installed_k8s](screenshots/installed_k8s.png)
 
 После создания кластера копируем настройки `kubectl` для управления с локальной машины:
-![copy_kubeconfig][copy_kubeconfig.png]Для корректной работы kubectl с локальной машины перенаправляем на локальный поре
+
+![copy_kubeconfig](screenshots/copy_kubeconfig.png)
+
+Для корректной работы kubectl с локальной машины перенаправляем на локальный поре
 
 ```
 sed -i 's|https:<k8s_master_secret_ip>//:6443|https://127.0.0.1:6443|' ~/.kube/netologi_diplom/admin.conf
@@ -79,7 +87,7 @@ ssh -L 6443:<k8s_master_secret_ip>:6443 -N -J ubuntu@<bastion_public_ip> ubuntu@
 export KUBECONFIG="${HOME}/.kube/netologi_diplom/admin.conf"
 ```
 
-![kubectl_all_ns][kubectl_all_ns.png]
+![kubectl_all_ns](screenshots/kubectl_all_ns.png)
 
 С подключенным туннелем разворачиваем систему мониторинга через `terraform`:
 
@@ -88,7 +96,7 @@ terraform apply -target=module.monitoring
 ```
 
 Аналогично `kubectl` пробрасываем порт через ssh для просмотра мониторинга на локальный порт:
-![grafana][grafana.png]
+![grafana](screenshots/grafana.png)
 
 Запуск тестового приложения:
 
