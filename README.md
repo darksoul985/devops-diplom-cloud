@@ -98,9 +98,9 @@ terraform apply -target=module.monitoring
  kubectl apply -f test-app
 ```
 
-![kubectl_all_nodes][screenshots/kubectl_all_nodes.png]
-![test-app][screenshots/test-app.png]
-![kubectl_test_pods][screenshots/kubectl_test_pods.png]
+![kubectl_all_nodes](screenshots/kubectl_all_nodes.png)
+![test-app](screenshots/test-app.png)
+![kubectl_test_pods](screenshots/kubectl_test_pods.png)
 
 # 4. Разворачивание балансировщика нагрузки
 
