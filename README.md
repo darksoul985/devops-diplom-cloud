@@ -59,7 +59,12 @@ $ terraform apply -target=local_file.host_yaml -auto-approve
 - замена ipv4 с внутреннего не внешний в `kubreconfig`
 - добавление мониторинга
 - разворачивание своего приложения
-  ![cd_ansible](screenshots/cd_ansible.png)
+
+![cd_ansible](screenshots/cd_ansible.png)
+
+```shell
+ansible-playbook -i playbook/inventory/prod.yml playbook/site.yml
+```
 
 ### kubespray settings
 
@@ -75,7 +80,7 @@ $ terraform apply -target=local_file.host_yaml -auto-approve
 
 ![copy_kubeconfig](screenshots/copy_kubeconfig.png)
 
-Для корректной работы kubectl с локальной машины перенаправляем на локальный поре
+Для корректной работы kubectl с локальной машины перенаправляем на локальный порт:
 
 ```
 sed -i 's|https:<k8s_master_secret_ip>//:6443|https://127.0.0.1:6443|' ~/.kube/netologi_diplom/admin.conf
@@ -86,6 +91,8 @@ ssh -L 6443:<k8s_master_secret_ip>:6443 -N -J ubuntu@<bastion_public_ip> ubuntu@
 # задаем переменную для kubectl
 export KUBECONFIG="${HOME}/.kube/netologi_diplom/admin.conf"
 ```
+
+Проверка работы kubectl:
 
 ![kubectl_all_ns](screenshots/kubectl_all_ns.png)
 
