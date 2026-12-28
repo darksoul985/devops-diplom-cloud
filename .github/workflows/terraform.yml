@@ -1,0 +1,193 @@
+name: Terraform CI/CD
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'production/**'
+      - '.github/workflows/terraform.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'production/**'
+      - '.github/workflows/terraform.yml'
+  workflow_dispatch:
+    inputs:
+      target_module:
+        description: 'Which part of production to apply'
+        required: true
+        type: choice
+        options:
+          - infrastructure-only   # vpc + bastion + compute + inventory generation (без K8s/helm)
+          - full-stack            # всё включая monitoring/balancer/gitlab-runner (требует работающего k8s!)
+
+permissions:
+  contents: read
+  pull-requests: write
+
+env:
+  TF_VERSION: "1.15.2"
+
+jobs:
+  # ═══════════════ JOB 1: Plan ═══════════════
+  plan:
+    name: Plan (${{ github.event.inputs.target_module || 'infrastructure-only' }})
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: production
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      # ─────────────────────── Yandex Cloud Authentication ───────────────────────
+      - name: Write Yandex SA key for provider
+        run: |
+          mkdir -p ~/.yc
+          cat > ~/.yc/sa-key.json <<'KEYEOF'
+          ${{ secrets.YC_SA_KEY }}
+          KEYEOF
+          chmod 600 ~/.yc/sa-key.json
+
+      # ─────────────────────── S3 Backend Credentials ────────────────────────────
+      - name: Configure AWS credentials for S3 backend
+        run: |
+          mkdir -p ~/.aws
+          cat > ~/.aws/credentials <<EOF
+          [default]
+          aws_access_key_id = ${AWS_ACCESS_KEY_ID}
+          aws_secret_access_key = ${AWS_SECRET_ACCESS_KEY}
+          EOF
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+
+      - name: Terraform Init
+        run: terraform init -input=false
+
+      - name: Terraform Validate
+        run: terraform validate
+
+      - name: Determine targets based on mode
+        id: targets
+        run: |
+          MODE="${{ github.event.inputs.target_module }}"
+          if [ "$MODE" = "full-stack" ]; then
+            echo "targets=" >> $GITHUB_OUTPUT
+          else
+            echo "targets=-target=module.vpc -target=module.bastion -target=module.compute -target=local_file.config_ansible" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Terraform Plan
+        id: plan
+        run: |
+          terraform plan \
+            ${{ steps.targets.outputs.targets }} \
+            -var="cloud_id=${{ secrets.TF_VAR_cloud_id }}" \
+            -var="folder_id=${{ secrets.TF_VAR_folder_id }}" \
+            -var="grafana_admin_password=${{ secrets.TF_VAR_grafana_admin_password }}" \
+            -var="runner_token=${{ secrets.TF_VAR_runner_token }}" \
+            -no-color \
+            -input=false \
+            -out=tfplan \
+            2>&1 | tee plan_output.txt
+          
+          TRUNCATED=$(head -c 8000 plan_output.txt)
+          echo "plan<<PLAN_EOF" >> $GITHUB_OUTPUT
+          echo "$TRUNCATED" >> $GITHUB_OUTPUT
+          echo "PLAN_EOF" >> $GITHUB_OUTPUT
+        continue-on-error: false
+
+      - name: Comment truncated Plan on PR
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const output = `#### Terraform Plan
+            
+            <details><summary>Show truncated plan</summary>
+
+            \`\`\`hcl
+            ${{ steps.plan.outputs.plan }}
+            \`\`\`
+
+            </details>
+
+            *Triggered by: @${{ github.actor }}, Mode: ${{ github.event.inputs.target_module || 'default' }}*`;
+
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: output
+            })
+
+  # ═══════════════ JOB 2: Apply (push/dispatch only) ═══════════════
+  apply:
+    name: Apply (${{ github.event.inputs.target_module || 'infrastructure-only' }})
+    needs: plan
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: production
+    defaults:
+      run:
+        working-directory: production
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      # ─────────────────────── Yandex Cloud Authentication ───────────────────────
+      - name: Write Yandex SA key for provider
+        run: |
+          mkdir -p ~/.yc
+          cat > ~/.yc/sa-key.json <<'KEYEOF'
+          ${{ secrets.YC_SA_KEY }}
+          KEYEOF
+          chmod 600 ~/.yc/sa-key.json
+
+      # ─────────────────────── S3 Backend Credentials ────────────────────────────
+      - name: Configure AWS credentials for S3 backend
+        run: |
+          mkdir -p ~/.aws
+          cat > ~/.aws/credentials <<EOF
+          [default]
+          aws_access_key_id = ${AWS_ACCESS_KEY_ID}
+          aws_secret_access_key = ${AWS_SECRET_ACCESS_KEY}
+          EOF
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+
+      - name: Terraform Init
+        run: terraform init -input=false
+
+      - name: Determine targets based on mode
+        id: targets
+        run: |
+          MODE="${{ github.event.inputs.target_module || 'infrastructure-only' }}"
+          if [ "$MODE" = "full-stack" ]; then
+            echo "targets=" >> $GITHUB_OUTPUT
+          else
+            echo "targets=-target=module.vpc -target=module.bastion -target=module.compute -target=local_file.config_ansible" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Terraform Apply
+        run: |
+          terraform apply \
+            ${{ steps.targets.outputs.targets }} \
+            -var="cloud_id=${{ secrets.TF_VAR_cloud_id }}" \
+            -var="folder_id=${{ secrets.TF_VAR_folder_id }}" \
+            -var="grafana_admin_password=${{ secrets.TF_VAR_grafana_admin_password }}" \
+            -var="runner_token=${{ secrets.TF_VAR_runner_token }}" \
+            -auto-approve \
+            -input=false
