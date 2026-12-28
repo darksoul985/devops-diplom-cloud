@@ -86,17 +86,15 @@ jobs:
       - name: Terraform Plan
         id: plan
         run: |
-          ARGS="-no-color -out=tfplan"
-          
-          if [ "${{ github.event_name }}" != "pull_request" ] && [ "${{ github.event.inputs.target_module }}" == "full-stack" ]; then
-            ARGS="$ARGS -var=\"grafana_admin_password=${{ secrets.TF_VAR_grafana_admin_password }}\" -var=\"runner_token=${{ secrets.TF_VAR_runner_token }}\""
-          fi
-          
           terraform plan \
             ${{ steps.targets.outputs.targets }} \
             -var="cloud_id=${{ secrets.TF_VAR_cloud_id }}" \
             -var="folder_id=${{ secrets.TF_VAR_folder_id }}" \
-            $ARGS \
+            -var="grafana_admin_password=${{ secrets.TF_VAR_grafana_admin_password }}" \
+            -var="runner_token=${{ secrets.TF_VAR_runner_token }}" \
+            -no-color \
+            -input=false \
+            -out=tfplan \
             2>&1 | tee plan_output.txt
           
           TRUNCATED=$(head -c 8000 plan_output.txt)
@@ -173,19 +171,23 @@ jobs:
       - name: Terraform Init
         run: terraform init -input=false
 
-      - name: Download saved plan artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: tfplan-${{ matrix.dir }}
-        
+      - name: Determine targets based on mode
+        id: targets
+        run: |
+          MODE="${{ github.event.inputs.target_module || 'infrastructure-only' }}"
+          if [ "$MODE" = "full-stack" ]; then
+            echo "targets=" >> $GITHUB_OUTPUT
+          else
+            echo "targets=-target=module.vpc -target=module.bastion -target=module.compute -target=local_file.config_ansible" >> $GITHUB_OUTPUT
+          fi
+
       - name: Terraform Apply
         run: |
-          APPLY_ARGS="-auto-approve -input=false tfplan"
-          
-          if [ "${{ github.event.inputs.target_module }}" == "full-stack" ]; then
-            APPLY_ARGS="$APPLY_ARGS -var=\"grafana_admin_password=${{ secrets.TF_VAR_grafana_admin_password }}\" -var=\"runner_token=${{ secrets.TF_VAR_runner_token }}\""
-          fi
-          
           terraform apply \
             ${{ steps.targets.outputs.targets }} \
-            $APPLY_ARGS
+            -var="cloud_id=${{ secrets.TF_VAR_cloud_id }}" \
+            -var="folder_id=${{ secrets.TF_VAR_folder_id }}" \
+            -var="grafana_admin_password=${{ secrets.TF_VAR_grafana_admin_password }}" \
+            -var="runner_token=${{ secrets.TF_VAR_runner_token }}" \
+            -auto-approve \
+            -input=false
