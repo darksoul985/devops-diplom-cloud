@@ -45,6 +45,16 @@ jobs:
         with:
           terraform_version: ${{ env.TF_VERSION }}
 
+      # ─────────────────────── Yandex Cloud Authentication ───────────────────────
+      - name: Write Yandex SA key for provider
+        run: |
+          mkdir -p ~/.yc
+          cat > ~/.yc/sa-key.json <<'KEYEOF'
+          ${{ secrets.YC_SA_KEY }}
+          KEYEOF
+          chmod 600 ~/.yc/sa-key.json
+
+      # ─────────────────────── S3 Backend Credentials ────────────────────────────
       - name: Configure AWS credentials for S3 backend
         run: |
           mkdir -p ~/.aws
@@ -138,6 +148,16 @@ jobs:
         with:
           terraform_version: ${{ env.TF_VERSION }}
 
+      # ─────────────────────── Yandex Cloud Authentication ───────────────────────
+      - name: Write Yandex SA key for provider
+        run: |
+          mkdir -p ~/.yc
+          cat > ~/.yc/sa-key.json <<'KEYEOF'
+          ${{ secrets.YC_SA_KEY }}
+          KEYEOF
+          chmod 600 ~/.yc/sa-key.json
+
+      # ─────────────────────── S3 Backend Credentials ────────────────────────────
       - name: Configure AWS credentials for S3 backend
         run: |
           mkdir -p ~/.aws
