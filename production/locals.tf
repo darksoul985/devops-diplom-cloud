@@ -1,3 +1,3 @@
 locals {
-  ssh_public_key = "~/.ssh/ycloud.pub"
+  ssh_public_key = pathexpand("~/.ssh/new_ycloud.pub")
 }

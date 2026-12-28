@@ -40,10 +40,10 @@ chmod 600 ~/.aws/credentials
 ```shell
 cd production
 
-$ terraform apply -target=modile.vpc -auto-approve
-$ terraform apply -target=modile.baston -auto-approve
-$ terraform apply -target=modile.compute -auto-approve
-$ terraform apply -target=local_file.host_yaml -auto-approve
+$ terraform apply -target=module.vpc -auto-approve
+$ terraform apply -target=module.bastion -auto-approve
+$ terraform apply -target=module.compute -auto-approve
+$ terraform apply -target=local_file.config_ansible -auto-approve
 ```
 
 ![compute_cloud.png](screenshots/compute_cloud.png)
@@ -94,7 +94,7 @@ terraform apply -target=module.monitoring
 Аналогично `kubectl` пробрасываем порт через ssh для просмотра мониторинга на локальный порт:
 ![grafana.png](screenshots/grafana.png)
 
-Запуск тестового приложения:
+Запуск тестового приложения ([репозиторий](https://github.com/darksoul985/netology-test-app)):
 
 ```
  kubectl apply -f test-app

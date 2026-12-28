@@ -14,12 +14,14 @@ on:
   workflow_dispatch:
     inputs:
       target_module:
-        description: 'Which part of production to apply'
+        description: 'Что запускать'
         required: true
         type: choice
+        default: infrastructure-only
         options:
-          - infrastructure-only   # vpc + bastion + compute + inventory generation (без K8s/helm)
-          - full-stack            # всё включая monitoring/balancer/gitlab-runner (требует работающего k8s!)
+          - infrastructure-only   # только terraform apply: vpc+bastion+compute+hosts.yaml
+          - kubespray-only        # только kubespray (инфраструктура уже создана)
+          - full-stack            # инфра → kubespray → полный apply (monitoring/balancer/gitlab)
 
 permissions:
   contents: read
@@ -66,6 +68,15 @@ jobs:
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+
+      # ─────────────────────── SSH Public Key (cloud-init) ───────────────────────
+      - name: Write SSH public key for cloud-init
+        run: |
+          mkdir -p ~/.ssh
+          cat > ~/.ssh/new_ycloud.pub <<'PUBEOF'
+          ${{ secrets.SSH_PUBLIC_KEY }}
+          PUBEOF
+          chmod 600 ~/.ssh/new_ycloud.pub
 
       - name: Terraform Init
         run: terraform init -input=false
@@ -129,14 +140,11 @@ jobs:
 
   # ═══════════════ JOB 2: Apply (push/dispatch only) ═══════════════
   apply:
-    name: Apply (${{ github.event.inputs.target_module || 'infrastructure-only' }})
+    name: Apply
     needs: plan
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment: production
-    defaults:
-      run:
-        working-directory: production
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -146,7 +154,7 @@ jobs:
         with:
           terraform_version: ${{ env.TF_VERSION }}
 
-      # ─────────────────────── Yandex Cloud Authentication ───────────────────────
+      # ──────────── Секреты и SSH ────────────
       - name: Write Yandex SA key for provider
         run: |
           mkdir -p ~/.yc
@@ -155,7 +163,6 @@ jobs:
           KEYEOF
           chmod 600 ~/.yc/sa-key.json
 
-      # ─────────────────────── S3 Backend Credentials ────────────────────────────
       - name: Configure AWS credentials for S3 backend
         run: |
           mkdir -p ~/.aws
@@ -168,26 +175,137 @@ jobs:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
 
-      - name: Terraform Init
-        run: terraform init -input=false
-
-      - name: Determine targets based on mode
-        id: targets
+      - name: Write SSH public key for cloud-init
         run: |
-          MODE="${{ github.event.inputs.target_module || 'infrastructure-only' }}"
-          if [ "$MODE" = "full-stack" ]; then
-            echo "targets=" >> $GITHUB_OUTPUT
+          mkdir -p ~/.ssh
+          cat > ~/.ssh/new_ycloud.pub <<'PUBEOF'
+          ${{ secrets.SSH_PUBLIC_KEY }}
+          PUBEOF
+          chmod 600 ~/.ssh/new_ycloud.pub
+
+      - name: Write SSH private key
+        run: |
+          cat > ~/.ssh/new_ycloud <<'KEYEOF'
+          ${{ secrets.SSH_PRIVATE_KEY }}
+          KEYEOF
+          chmod 600 ~/.ssh/new_ycloud
+
+      - name: Disable strict host key checking
+        run: |
+          cat >> ~/.ssh/config <<'SSHEOF'
+          Host *
+            StrictHostKeyChecking no
+            UserKnownHostsFile /dev/null
+            LogLevel ERROR
+          SSHEOF
+
+      - name: Determine action
+        id: action
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            echo "action=full-stack" >> $GITHUB_OUTPUT
           else
-            echo "targets=-target=module.vpc -target=module.bastion -target=module.compute -target=local_file.config_ansible" >> $GITHUB_OUTPUT
+            echo "action=${{ github.event.inputs.target_module }}" >> $GITHUB_OUTPUT
           fi
 
-      - name: Terraform Apply
+      # ════════════ ФАЗА 1: Инфраструктура ════════════
+      - name: Terraform Init
+        if: steps.action.outputs.action == 'infrastructure-only' || steps.action.outputs.action == 'full-stack'
+        working-directory: production
+        run: terraform init -input=false
+
+      - name: Terraform Apply (infrastructure)
+        if: steps.action.outputs.action == 'infrastructure-only' || steps.action.outputs.action == 'full-stack'
+        working-directory: production
         run: |
           terraform apply \
-            ${{ steps.targets.outputs.targets }} \
+            -target=module.vpc -target=module.bastion \
+            -target=module.compute -target=local_file.config_ansible \
+            -var="cloud_id=${{ secrets.TF_VAR_cloud_id }}" \
+            -var="folder_id=${{ secrets.TF_VAR_folder_id }}" \
+            -auto-approve -input=false
+
+      # ════════════ ФАЗА 2: Kubespray ════════════
+      - name: Generate inventory from state (kubespray-only)
+        if: steps.action.outputs.action == 'kubespray-only'
+        working-directory: production
+        run: |
+          terraform init -input=false
+          terraform apply -target=local_file.config_ansible \
             -var="cloud_id=${{ secrets.TF_VAR_cloud_id }}" \
             -var="folder_id=${{ secrets.TF_VAR_folder_id }}" \
             -var="grafana_admin_password=${{ secrets.TF_VAR_grafana_admin_password }}" \
             -var="runner_token=${{ secrets.TF_VAR_runner_token }}" \
-            -auto-approve \
-            -input=false
+            -auto-approve -input=false
+
+      - name: Setup Python
+        if: steps.action.outputs.action == 'kubespray-only' || steps.action.outputs.action == 'full-stack'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Ansible & Clone Kubespray
+        if: steps.action.outputs.action == 'kubespray-only' || steps.action.outputs.action == 'full-stack'
+        working-directory: ansible
+        run: |
+          pip install -r requirements.txt
+          git clone --depth 1 --branch v2.32.0 \
+            https://github.com/kubernetes-sigs/kubespray.git kubespray
+          pip install -r kubespray/requirements.txt 2>/dev/null || true
+
+      - name: Run Kubespray cluster.yml
+        if: steps.action.outputs.action == 'kubespray-only' || steps.action.outputs.action == 'full-stack'
+        working-directory: ansible
+        timeout-minutes: 60
+        run: |
+          ansible-playbook -i inventory/hosts.yaml \
+            kubespray/cluster.yml --become \
+            -e "ansible_python_interpreter=/usr/bin/python3"
+
+      # ════════════ ФАЗА 3: Full-stack ════════════
+      - name: Get Terraform outputs
+        id: outputs
+        if: steps.action.outputs.action == 'full-stack'
+        working-directory: production
+        run: |
+          echo "bastion_ip=$(terraform output -raw bastion_public_ip)" >> $GITHUB_OUTPUT
+          echo "master_ip=$(terraform output -json master_private_ips | jq -r '.[0]')" >> $GITHUB_OUTPUT
+
+      - name: Fetch kubeconfig from master
+        if: steps.action.outputs.action == 'full-stack'
+        run: |
+          mkdir -p ~/.kube/netologi_diplom
+          scp -o ProxyCommand="ssh -W %h:%p -i ~/.ssh/new_ycloud ubuntu@${{ steps.outputs.outputs.bastion_ip }}" \
+            ubuntu@${{ steps.outputs.outputs.master_ip }}:~/.kube/config \
+            ~/.kube/netologi_diplom/admin.conf
+
+      - name: Fix kubeconfig for tunnel
+        if: steps.action.outputs.action == 'full-stack'
+        run: |
+          sed -i 's|certificate-authority-data:.*|insecure-skip-tls-verify: true|' \
+            ~/.kube/netologi_diplom/admin.conf
+          sed -i 's|server: https://.*:6443|server: https://127.0.0.1:6443|' \
+            ~/.kube/netologi_diplom/admin.conf
+
+      - name: Start SSH tunnel to master
+        if: steps.action.outputs.action == 'full-stack'
+        run: |
+          ssh -L 6443:${{ steps.outputs.outputs.master_ip }}:6443 -N -f \
+            -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            -J ubuntu@${{ steps.outputs.outputs.bastion_ip }} \
+            ubuntu@${{ steps.outputs.outputs.master_ip }}
+
+      - name: Terraform Apply (full stack)
+        if: steps.action.outputs.action == 'full-stack'
+        working-directory: production
+        run: |
+          terraform apply \
+            -var="cloud_id=${{ secrets.TF_VAR_cloud_id }}" \
+            -var="folder_id=${{ secrets.TF_VAR_folder_id }}" \
+            -var="grafana_admin_password=${{ secrets.TF_VAR_grafana_admin_password }}" \
+            -var="runner_token=${{ secrets.TF_VAR_runner_token }}" \
+            -auto-approve -input=false
+
+      - name: Stop SSH tunnel
+        if: always()
+        run: pkill -f 'ssh.*-L 6443' || true
