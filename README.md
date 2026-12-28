@@ -1,7 +1,7 @@
 Author: S. Shitobokov
 DevOps FSHDEVOPS-29
 
-# Ручное разворачивание с локальной машины
+# Предварительная настройка
 ## 1. Подготовка облачной инфраструктуры в ЯО при помощи Terraform.
 
 - создание s3 бакета для хранения remote state
@@ -32,7 +32,8 @@ chmod 600 ~/.aws/credentials
 
 ![bucket_create.png](screenshots/bucket_create.png)
 
-## 2. Деплой основной инфраструктуры
+# Ручное разворачивание с локальной машины
+## 1. Деплой основной инфраструктуры
 
 - создание 3 виртуальных машин Compute Cloud для создания Kubernetes-кластера в приватной сети + `bastion` в публичной сети.
 
@@ -51,7 +52,7 @@ $ terraform apply -target=local_file.host_yaml -auto-approve
 
 ![output_infrastructure.png](screenshots/output_infrastructure.png)
 
-## 3. Деплой k8s кластера
+## 2. Деплой k8s кластера
 
 - `inventory.yaml` для `kubespray` сохраняется по пути `./ansible/inventory.yaml` от корня проекта в процессе создания инфраструктуры
 - создаем конфигурацию с переменными
@@ -103,7 +104,7 @@ terraform apply -target=module.monitoring
 ![test-app](screenshots/test-app.png)
 ![kubectl_test_pods](screenshots/kubectl_test_pods.png)
 
-## 4. Разворачивание балансировщика нагрузки
+## 3. Разворачивание балансировщика нагрузки
 
 Разворачивание балансировщика для приложения и мониторинга:
 
@@ -111,7 +112,7 @@ terraform apply -target=module.monitoring
 terraform apply -target=module.balancer
 ```
 
-## 5. Разворачивание GitLab для CI/CD
+## 4. Разворачивание GitLab для CI/CD
 
 Последовательно разворачивает GitLab из образа, пробрасываем базовые настройки, загружаем свое приложение в созданный репозиторий:
 
