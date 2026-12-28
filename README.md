@@ -146,3 +146,4 @@ terraform apply -target=module.gitlab_runner
 ```
 
 # CI/CD pipline для инфраструктуры
+Размещен в .github/workflows/terraform.yaml
